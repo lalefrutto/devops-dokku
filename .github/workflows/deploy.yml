@@ -3,10 +3,11 @@ name: deploy
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -25,8 +26,35 @@ jobs:
       - name: Run tests
         run: pytest -q
 
+  security:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1
+      TRIVY_IMAGE: aquasec/trivy:0.77.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks
+        run: docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE" git /repo --redact --no-banner -v
+
+      - name: Trivy config and secrets
+        run: >
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE"
+          fs --scanners misconfig,secret --severity HIGH,CRITICAL --exit-code 1 /src
+
+      - name: Build image
+        run: docker build -t "app:${{ github.sha }}" .
+
+      - name: Trivy image vulnerabilities
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE"
+          image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 "app:${{ github.sha }}"
+
   deploy:
-    needs: test
+    needs: [test, security]
+    if: github.event_name != 'pull_request'
     runs-on: self-hosted
     env:
       DOKKU_APP: devops-dokku
