@@ -1,0 +1,14 @@
+{
+  "name": "devops-dokku",
+  "healthchecks": {
+    "web": [
+      {
+        "type": "startup",
+        "name": "web check",
+        "path": "/health",
+        "attempts": 5,
+        "wait": 2
+      }
+    ]
+  }
+}
