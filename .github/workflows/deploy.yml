@@ -1,0 +1,50 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest -q
+
+  deploy:
+    needs: test
+    runs-on: self-hosted
+    env:
+      DOKKU_APP: devops-dokku
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Push to Dokku
+        env:
+          GIT_SSH_COMMAND: ssh -o StrictHostKeyChecking=accept-new
+        run: |
+          git remote remove dokku 2>/dev/null || true
+          git remote add dokku "dokku@localhost:${DOKKU_APP}"
+          git push --force dokku HEAD:refs/heads/main
+
+      - name: Smoke test
+        run: |
+          sleep 3
+          curl -fsS "${{ vars.APP_URL }}/health"
+          curl -fsS "${{ vars.APP_URL }}/api/info"
