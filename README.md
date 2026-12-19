@@ -7,7 +7,18 @@ FastAPI-приложение, которое при пуше в `main` депл�
 ## Пайплайн
 
 1. `test`: pytest на `ubuntu-latest`.
-2. `deploy`: на self-hosted runner на VPS, `git push` в Dokku и smoke-тест `/health`.
+2. `security`: проверки безопасности, см. ниже.
+3. `deploy`: только если `test` и `security` прошли. На self-hosted runner на VPS, `git push` в Dokku и smoke-тест `/health`.
+
+## SecOps
+
+- **Gitleaks**: секреты в коде и во всей истории git.
+- **Trivy** (`fs`): ошибки конфигурации Dockerfile и секреты в файлах.
+- **Trivy** (`image`): уязвимости HIGH/CRITICAL в собранном образе.
+
+Что проверки поймали:
+- Trivy нашёл 11 HIGH-уязвимостей в пакетах базового образа `python:3.12-slim`, деплой был заблокирован. Исправлено обновлением пакетов в Dockerfile.
+- Gitleaks нашёл API-ключ в [PR #1](https://github.com/lalefrutto/devops-dokku/pull/1), PR закрыт без слияния.
 
 ## Настройка сервера
 
